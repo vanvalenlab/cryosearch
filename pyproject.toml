@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arnesearch"
+version = "0.1.0"
+description = "Production-focused cryo-EM docking with MCTS and PyTorch FFT correlation."
+readme = "README.md"
+requires-python = ">=3.9"
+keywords = ["cryo-em", "docking", "mcts", "pytorch", "structural-biology", "protein-assembly"]
+dependencies = [
+  "numpy>=1.24",
+  "torch>=2.0",
+  "tqdm>=4.0",
+]
+authors = [{ name = "ArneSearch Developers" }]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.scripts]
+arnesearch = "arnesearch.cli:main"
+arnesearch-mcts = "arnesearch.mcts_dock:main"
+arnesearch-postprocess = "arnesearch.postprocessing:main"
+
+[project.urls]
+Repository = "https://github.com/vanvalenlab/arnesearch"
+Issues = "https://github.com/vanvalenlab/arnesearch/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["arnesearch*"]

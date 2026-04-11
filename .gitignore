@@ -1,0 +1,50 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# local environments and tool caches
+.venv/
+.runenv/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# packaging artifacts
+*.egg-info/
+build/
+dist/
+
+# notebooks and local analysis
+.ipynb_checkpoints/
+*.ipynb
+scratch.py
+scratch_*.py
+debug*.py
+visualize*.py
+Situs_*/
+tmp/
+tmp.txt
+scrap
+
+# runtime outputs
+cache/
+docked_res/
+run_outputs/
+legacy/
+FPF_r2/
+*.log
+err.txt
+
+# large local data and downloaded tooling
+real_data/
+generated_data/
+params/
+afdb/
+foldseek/
+colabdesign/
+vendor/
+*.tar
+*.tar.gz
+*.zip
+
+.DS_Store
