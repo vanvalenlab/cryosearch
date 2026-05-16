@@ -1,44 +1,44 @@
-# arnesearch
+# cryosearch
 
-arnesearch is a command-line tool for searching candidate protein components against cryo-EM density maps. It uses PyTorch FFT correlation scoring and Monte Carlo Tree Search (MCTS) to place and redock multi-protein assemblies from PDB files. Monomer correlation scoring with arnesearch is a drop-in replacement for situs colores. MCTS with arnesearch and AFDB databases allows one to dock large complexes corresponding to unknown cryoET densities.
+cryosearch is a command-line tool for searching candidate protein components against cryo-EM density maps. It uses PyTorch FFT correlation scoring and Monte Carlo Tree Search (MCTS) to place and redock multi-protein assemblies from PDB files. Monomer correlation scoring with cryosearch is a drop-in replacement for situs colores. MCTS with cryosearch and AFDB databases allows one to dock large complexes corresponding to unknown cryoET densities.
 
 
 ## Install
 
 ```bash
-uv tool install git+https://github.com/vanvalenlab/arnesearch.git
+uv tool install git+https://github.com/vanvalenlab/cryosearch.git
 ```
 
 Then run:
 
 ```bash
-arnesearch --help
+cryosearch --help
 ```
 
 ## Commands
 
 ```bash
-arnesearch --help
-arnesearch --version
-arnesearch mcts --help
-arnesearch postprocess --help
+cryosearch --help
+cryosearch --version
+cryosearch mcts --help
+cryosearch postprocess --help
 ```
 
-`arnesearch mcts` docks candidate PDBs into a target MRC map.
+`cryosearch mcts` docks candidate PDBs into a target MRC map.
 
-`arnesearch postprocess` resolves chain-level clashes, exports an accepted chain database, and redocks that reduced set with MCTS.
+`cryosearch postprocess` resolves chain-level clashes, exports an accepted chain database, and redocks that reduced set with MCTS.
 
 The package also installs direct aliases:
 
 ```bash
-arnesearch-mcts --help
-arnesearch-postprocess --help
+cryosearch-mcts --help
+cryosearch-postprocess --help
 ```
 
 ## Dock With MCTS
 
 ```bash
-arnesearch mcts /data/map.mrc \
+cryosearch mcts /data/map.mrc \
   --db /data/pdb_db \
   --n-components 2 \
   --device cpu \
@@ -70,13 +70,13 @@ Common options:
 Run the full help:
 
 ```bash
-arnesearch mcts --help
+cryosearch mcts --help
 ```
 
 ## Postprocess And Redock
 
 ```bash
-arnesearch postprocess /data/map.mrc \
+cryosearch postprocess /data/map.mrc \
   /data/reference_complex.pdb \
   /data/candidate_pdbs \
   /data/out/redocked_complex.pdb \
@@ -103,23 +103,23 @@ Common options:
 Run the full help:
 
 ```bash
-arnesearch postprocess --help
+cryosearch postprocess --help
 ```
 
-The old `postprocessing_v2.py` workflow has been folded into `arnesearch/postprocessing.py`; there is now one production postprocessing module.
+The old `postprocessing_v2.py` workflow has been folded into `cryosearch/postprocessing.py`; there is now one production postprocessing module.
 
 ## Optional Embedding Bias
 
-`arnesearch mcts` can optionally bias proposals with external APT embeddings. Install that dependency separately and then use the `--similarity-*` flags.
+`cryosearch mcts` can optionally bias proposals with external APT embeddings. Install that dependency separately and then use the `--similarity-*` flags.
 
 ```bash
 uv pip install /path/to/apt_embeddings_repo
 ```
 
-If the package is not installed globally, point ArneSearch at a local checkout:
+If the package is not installed globally, point CryoSearch at a local checkout:
 
 ```bash
-arnesearch mcts /data/map.mrc \
+cryosearch mcts /data/map.mrc \
   --db /data/pdb_db \
   --n-components 2 \
   --similarity-apt-path /path/to/apt_embeddings_repo
@@ -129,8 +129,8 @@ arnesearch mcts /data/map.mrc \
 
 This repo intentionally tracks only the runtime package, packaging metadata, and CLI documentation. It does not ship cryo-EM maps, PDB databases, downloaded search tooling, notebooks, generated outputs, or local build artifacts.
 
-- `arnesearch/cli.py`: top-level `arnesearch` command dispatcher
-- `arnesearch/mcts_dock.py`: `arnesearch mcts` implementation
-- `arnesearch/postprocessing.py`: `arnesearch postprocess` implementation
-- `arnesearch/colores.py`: MRC/PDB parsing and FFT docking primitives
+- `cryosearch/cli.py`: top-level `cryosearch` command dispatcher
+- `cryosearch/mcts_dock.py`: `cryosearch mcts` implementation
+- `cryosearch/postprocessing.py`: `cryosearch postprocess` implementation
+- `cryosearch/colores.py`: MRC/PDB parsing and FFT docking primitives
 - `pyproject.toml`: package metadata and console entry points

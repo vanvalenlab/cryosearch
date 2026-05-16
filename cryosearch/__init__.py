@@ -1,4 +1,4 @@
-"""ArneSearch package exports for FFT-based cryo-EM docking."""
+"""CryoSearch package exports for FFT-based cryo-EM docking."""
 
 __version__ = "0.1.0"
 

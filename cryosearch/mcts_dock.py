@@ -2096,7 +2096,7 @@ def write_joint_pdb(
     atom_serial = 1
 
     with open(out_path, "w") as out:
-        out.write("REMARK Joint PDB written by arnesearch.mcts_dock\n")
+        out.write("REMARK Joint PDB written by cryosearch.mcts_dock\n")
         out.write(f"REMARK Final corr_total: {state.corr_frozen:.6f}\n")
         out.write(f"REMARK Components: {len(state.frozen)}\n")
 
