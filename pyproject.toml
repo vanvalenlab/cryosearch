@@ -3,7 +3,7 @@ requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "arnesearch"
+name = "cryosearch"
 version = "0.1.0"
 description = "Production-focused cryo-EM docking with MCTS and PyTorch FFT correlation."
 readme = "README.md"
@@ -14,7 +14,7 @@ dependencies = [
   "torch>=2.0",
   "tqdm>=4.0",
 ]
-authors = [{ name = "ArneSearch Developers" }]
+authors = [{ name = "CryoSearch Developers" }]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
@@ -27,14 +27,14 @@ classifiers = [
 ]
 
 [project.scripts]
-arnesearch = "arnesearch.cli:main"
-arnesearch-mcts = "arnesearch.mcts_dock:main"
-arnesearch-postprocess = "arnesearch.postprocessing:main"
+cryosearch = "cryosearch.cli:main"
+cryosearch-mcts = "cryosearch.mcts_dock:main"
+cryosearch-postprocess = "cryosearch.postprocessing:main"
 
 [project.urls]
-Repository = "https://github.com/vanvalenlab/arnesearch"
-Issues = "https://github.com/vanvalenlab/arnesearch/issues"
+Repository = "https://github.com/vanvalenlab/cryosearch"
+Issues = "https://github.com/vanvalenlab/cryosearch/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["arnesearch*"]
+include = ["cryosearch*"]

@@ -344,7 +344,7 @@ def choose_device(device_arg: str) -> torch.device:
 def write_single_chain_pdb(chain: ChainModel, out_path: str) -> None:
     atom_serial = 1
     with open(out_path, "w") as out:
-        out.write("REMARK Joint PDB written by arnesearch.postprocessing\n")
+        out.write("REMARK Joint PDB written by cryosearch.postprocessing\n")
         out.write("REMARK Exported single-chain database entry\n")
         out.write("REMARK Components: 1\n")
         out.write(f"REMARK Component 1: {chain.key}\n")
@@ -372,7 +372,7 @@ def write_postprocessed_joint_pdb(chains: List[ChainModel], out_path: str, final
 
     atom_serial = 1
     with open(out_path, "w") as out:
-        out.write("REMARK Joint PDB written by arnesearch.postprocessing\n")
+        out.write("REMARK Joint PDB written by cryosearch.postprocessing\n")
         out.write("REMARK Stage: postprocessed accepted-chain set before redocking MCTS\n")
         out.write(f"REMARK Final corr_total: {final_corr:.6f}\n")
         out.write(f"REMARK Components: {len(chains)}\n")

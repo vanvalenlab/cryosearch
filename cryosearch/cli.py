@@ -1,4 +1,4 @@
-"""Top-level command dispatcher for ArneSearch."""
+"""Top-level command dispatcher for CryoSearch."""
 
 from __future__ import annotations
 
@@ -8,15 +8,15 @@ from typing import Optional, Sequence
 from . import __version__
 
 
-USAGE = """usage: arnesearch [-h] [--version] <command> [<args>]
+USAGE = """usage: cryosearch [-h] [--version] <command> [<args>]
 
-Run ArneSearch workflows from one installed command.
+Run CryoSearch workflows from one installed command.
 
 commands:
   mcts         Dock components into a cryo-EM map with MCTS.
   postprocess  Resolve chain clashes, export accepted chains, and redock.
 
-Run `arnesearch <command> --help` for command-specific options.
+Run `cryosearch <command> --help` for command-specific options.
 """
 
 
@@ -44,7 +44,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         postprocess_main(args)
         return
 
-    print(f"arnesearch: unknown command '{command}'", file=sys.stderr)
+    print(f"cryosearch: unknown command '{command}'", file=sys.stderr)
     print(USAGE, file=sys.stderr, end="")
     raise SystemExit(2)
 
