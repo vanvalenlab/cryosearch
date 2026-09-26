@@ -62,7 +62,8 @@ Common options:
 - `--deg-fine`, `--deg-coarse`: rotation search granularity
 - `--iters`, `--top-k`, `--batch-size`: search budget and screening width
 - `--monomer-screen`, `--monomer-top`, `--monomer-cache`: optional monomer pre-screen before MCTS
-- `--graph`: optional structural-similarity graph to bias proposals
+- `--graph`: optional JSON structural-similarity graph to bias proposals
+- `--foldseek-search`, `--foldseek-clusters`: Foldseek-derived weighted or clustered proposal graphs
 - `--refine-top`, `--refine-iters`: second-pass refinement on proteins seen in top solutions
 - `--out-joint-pdb`: write the best assembled complex
 - `--metrics-json`: persist the search trace and final selections
@@ -72,6 +73,43 @@ Run the full help:
 ```bash
 cryosearch mcts --help
 ```
+
+## Foldseek-Guided Proposals
+
+CryoSearch can turn Foldseek similarities into a weighted proposal graph. Once
+MCTS finds a promising component, structurally similar proteins are proposed
+more often; cryo-EM correlation is still the optimization objective.
+
+Generate an all-vs-all Foldseek table:
+
+```bash
+foldseek easy-search /data/pdb_db /data/pdb_db /data/foldseek.tsv /data/foldseek_tmp \
+  --exhaustive-search 1 \
+  --format-output query,target,qtmscore,ttmscore
+```
+
+Then pass it directly to MCTS:
+
+```bash
+cryosearch mcts /data/map.mrc \
+  --db /data/pdb_db \
+  --n-components 4 \
+  --foldseek-search /data/foldseek.tsv \
+  --foldseek-format query,target,qtmscore,ttmscore \
+  --foldseek-score min-tm \
+  --foldseek-min-score 0.35 \
+  --foldseek-max-neighbors 128 \
+  --graph-strength 0.90 \
+  --monomer-screen \
+  --proposal-seed-top-monomer \
+  --proposal-seed-first
+```
+
+`--graph-strength` ranges from `0` (uniform proposals) to `1` (similar proteins
+only when neighbors exist); intermediate values retain exploration. Foldseek
+cluster TSVs are also accepted with `--foldseek-clusters`. Custom token scores
+can be used by naming their column in both `--foldseek-format` and
+`--foldseek-score`, for example `query,target,token_score` and `token_score`.
 
 ## Postprocess And Redock
 

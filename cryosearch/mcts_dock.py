@@ -32,6 +32,11 @@ try:
         wrap_voxel_shift,
         BestFit,
     )
+    from .foldseek_graph import (
+        FoldseekClusterGraph,
+        load_foldseek_cluster_graph,
+        load_foldseek_search_graph,
+    )
 except ImportError:  # pragma: no cover - direct script execution fallback
     from colores import (  # type: ignore
         read_mrc,
@@ -42,6 +47,11 @@ except ImportError:  # pragma: no cover - direct script execution fallback
         project_atoms_to_grid_soft_torch,
         wrap_voxel_shift,
         BestFit,
+    )
+    from foldseek_graph import (  # type: ignore
+        FoldseekClusterGraph,
+        load_foldseek_cluster_graph,
+        load_foldseek_search_graph,
     )
 
 
@@ -54,6 +64,25 @@ def _file_sha256(path: str, chunk_size: int = 1 << 20) -> str:
                 break
             h.update(chunk)
     return h.hexdigest()
+
+
+def resolve_graph_bias(
+    graph_strength: Optional[float],
+    graph_eps: Optional[float],
+) -> Tuple[float, float]:
+    """Return ``(strength, uniform_probability)`` for graph proposals."""
+    if graph_strength is not None and graph_eps is not None:
+        raise ValueError("--graph-strength and --graph-eps are mutually exclusive")
+    if graph_strength is not None:
+        strength = float(graph_strength)
+        if not 0.0 <= strength <= 1.0:
+            raise ValueError("--graph-strength must be between 0 and 1")
+        return strength, 1.0 - strength
+
+    uniform_probability = 0.05 if graph_eps is None else float(graph_eps)
+    if not 0.0 <= uniform_probability <= 1.0:
+        raise ValueError("--graph-eps must be between 0 and 1")
+    return 1.0 - uniform_probability, uniform_probability
 
 def build_monomer_cache_fingerprint(
     mrc_path: str,
@@ -353,11 +382,13 @@ def parse_manual_list(s: str) -> List[str]:
 
 
 def filter_graph_for_names(
-    graph: Optional[Dict[str, List[Tuple[float, str]]]],
+    graph: Optional[Any],
     allowed_names: List[str],
-) -> Optional[Dict[str, List[Tuple[float, str]]]]:
+) -> Optional[Any]:
     if graph is None:
         return None
+    if isinstance(graph, FoldseekClusterGraph):
+        return graph.filtered(allowed_names)
     allowed = set(allowed_names)
     out: Dict[str, List[Tuple[float, str]]] = {}
     for k, vs in graph.items():
@@ -1281,7 +1312,7 @@ class ProposalPolicy:
     def __init__(
         self,
         all_names: List[str],
-        graph: Optional[Dict[str, List[Tuple[float, str]]]],
+        graph: Optional[Any],
         similarity_index: Optional[EmbeddingSimilarityIndex],
         rng: random.Random,
         init_k: int,
@@ -1347,7 +1378,7 @@ class ProposalPolicy:
         if self.similarity_anchor_source == "seed" and len(self.similarity_seed_anchors) == 0:
             raise ValueError(
                 "similarity_anchor_source='seed' requires at least one seed anchor "
-                "(set via --similarity-seed-top-monomer or --similarity-seed-protein)."
+                "(set via --proposal-seed-top-monomer or --proposal-seed-protein)."
             )
 
     # ---- basic helpers ----
@@ -1444,7 +1475,10 @@ class ProposalPolicy:
         """
         if self.graph is None:
             return []
-        raw = self.graph.get(name, [])
+        if isinstance(self.graph, FoldseekClusterGraph):
+            raw = self.graph.neighbors(name)
+        else:
+            raw = self.graph.get(name, [])
         out: List[Tuple[str, float]] = []
         for tm, nb in raw:
             try:
@@ -2267,7 +2301,25 @@ def main(argv: Optional[Sequence[str]] = None):
     ap.add_argument("--db", required=True, help="Protein database: directory of PDBs OR text file listing PDB paths")
     ap.add_argument("--n-components", type=int, required=True, help="Number of components in complex")
 
-    ap.add_argument("--graph", type=str, default=None, help="Optional JSON: {protein:[neighbors,...]} by structural similarity")
+    graph_inputs = ap.add_mutually_exclusive_group()
+    graph_inputs.add_argument(
+        "--graph",
+        type=str,
+        default=None,
+        help="Optional JSON: {protein:[neighbors,...]} by structural similarity",
+    )
+    graph_inputs.add_argument(
+        "--foldseek-search",
+        type=str,
+        default=None,
+        help="Foldseek/custom pairwise TSV used as a weighted proposal graph.",
+    )
+    graph_inputs.add_argument(
+        "--foldseek-clusters",
+        type=str,
+        default=None,
+        help="Foldseek two-column representative/member cluster TSV.",
+    )
     ap.add_argument("--max-proteins", type=int, default=None, help="Limit number of proteins loaded from DB (debug)")
 
     # docking params
@@ -2322,7 +2374,53 @@ def main(argv: Optional[Sequence[str]] = None):
     ap.add_argument("--keep-top", type=int, default=30,
                 help="Keep and print the top-N terminal solutions found during MCTS (default: 30)")
     ap.add_argument("--tm-power", type=float, default=1.0,
-                    help="Neighbor sampling weight uses tm^tm_power (default: 1.0)")
+                    help="Graph neighbor sampling weight uses score^tm_power (default: 1.0)")
+
+    # Foldseek graph inputs. The format must match Foldseek --format-output.
+    ap.add_argument(
+        "--foldseek-format",
+        type=str,
+        default="query,target,qtmscore,ttmscore",
+        help="Comma-separated columns in --foldseek-search (default: "
+             "query,target,qtmscore,ttmscore).",
+    )
+    ap.add_argument(
+        "--foldseek-score",
+        type=str,
+        default="min-tm",
+        help="Edge score: min-tm, mean-tm, max-tm, or a numeric column named in "
+             "--foldseek-format (default: min-tm).",
+    )
+    ap.add_argument(
+        "--foldseek-score-scale",
+        type=float,
+        default=1.0,
+        help="Multiply parsed Foldseek scores by this value before filtering.",
+    )
+    ap.add_argument(
+        "--foldseek-min-score",
+        type=float,
+        default=0.0,
+        help="Discard Foldseek search edges below this score after scaling.",
+    )
+    ap.add_argument(
+        "--foldseek-max-neighbors",
+        type=int,
+        default=0,
+        help="Keep at most this many highest-scoring search neighbors per protein; "
+             "0 keeps all.",
+    )
+    ap.add_argument(
+        "--foldseek-directed",
+        action="store_true",
+        help="Keep search edges directed. By default every Foldseek hit is made reciprocal.",
+    )
+    ap.add_argument(
+        "--foldseek-cluster-weight",
+        type=float,
+        default=1.0,
+        help="Proposal weight between members of the same Foldseek cluster.",
+    )
 
     # io
     ap.add_argument(
@@ -2344,13 +2442,38 @@ def main(argv: Optional[Sequence[str]] = None):
         help="If set, save a joint PDB for the best solution (manual or MCTS)."
     )
 
-    ap.add_argument(
+    graph_bias = ap.add_mutually_exclusive_group()
+    graph_bias.add_argument(
+        "--graph-strength",
+        type=float,
+        default=None,
+        help="Continuous similarity-graph bias in [0, 1]: 0 samples uniformly and "
+             "1 always proposes graph neighbors when available (default: 0.95).",
+    )
+    graph_bias.add_argument(
         "--graph-eps",
         type=float,
-        default=0.05,
-        help="Probability of ignoring the similarity graph and sampling proteins "
-            "uniformly at random when proposing new components or replacements "
-            "(default: 0.05).",
+        default=None,
+        help="Legacy inverse of --graph-strength: probability of ignoring the graph "
+             "and sampling uniformly (default: 0.05).",
+    )
+
+    # Proposal seeds are useful with either a Foldseek graph or embedding bias.
+    ap.add_argument(
+        "--proposal-seed-top-monomer",
+        action="store_true",
+        help="Use the best Stage-0 monomer as a proposal seed.",
+    )
+    ap.add_argument(
+        "--proposal-seed-protein",
+        type=str,
+        default=None,
+        help="Explicit protein name (or unique suffix) to use as a proposal seed.",
+    )
+    ap.add_argument(
+        "--proposal-seed-first",
+        action="store_true",
+        help="Force the first component proposal to begin with the first available seed.",
     )
 
     # embedding-based dynamic similarity bias (from apt embeddings branch)
@@ -2529,6 +2652,13 @@ def main(argv: Optional[Sequence[str]] = None):
 
     args = ap.parse_args(argv)
 
+    try:
+        args.graph_strength, args.graph_eps = resolve_graph_bias(
+            args.graph_strength, args.graph_eps
+        )
+    except ValueError as exc:
+        ap.error(str(exc))
+
     dev = torch.device(args.device if (torch.cuda.is_available() and "cuda" in args.device) else "cpu")
     torch.set_grad_enabled(False)
 
@@ -2543,15 +2673,106 @@ def main(argv: Optional[Sequence[str]] = None):
     if not name_to_path:
         raise RuntimeError("Database is empty (no pdbs found).")
 
-    # load optional graph
-    graph_full = load_graph(args.graph) if args.graph is not None else None
-    if graph_full is not None:
-        db_names = set(name_to_path.keys())
-        graph_full = {
-            k: [(tm, nb) for (tm, nb) in vs if nb in db_names]
-            for k, vs in graph_full.items()
-            if k in db_names
+    # Load an optional proposal graph. Foldseek clustering is represented as an
+    # implicit clique to avoid quadratic storage for large clusters.
+    graph_full: Optional[Any] = None
+    graph_source = "none"
+    graph_metadata: Dict[str, Any] = {
+        "type": "none",
+        "strength": float(args.graph_strength),
+        "uniform_probability": float(args.graph_eps),
+    }
+    if args.graph is not None:
+        graph_full = load_graph(args.graph)
+        graph_source = f"JSON graph {args.graph}"
+        graph_metadata = {
+            "type": "json",
+            "path": args.graph,
+            "strength": float(args.graph_strength),
+            "uniform_probability": float(args.graph_eps),
         }
+    elif args.foldseek_search is not None:
+        graph_full, foldseek_stats = load_foldseek_search_graph(
+            args.foldseek_search,
+            columns=args.foldseek_format,
+            score=args.foldseek_score,
+            score_scale=args.foldseek_score_scale,
+            min_score=args.foldseek_min_score,
+            max_neighbors=args.foldseek_max_neighbors,
+            directed=bool(args.foldseek_directed),
+        )
+        graph_source = f"Foldseek search {args.foldseek_search}"
+        graph_metadata = {
+            "type": "foldseek_search",
+            "path": args.foldseek_search,
+            "format": args.foldseek_format,
+            "score": args.foldseek_score,
+            "score_scale": float(args.foldseek_score_scale),
+            "min_score": float(args.foldseek_min_score),
+            "max_neighbors": int(args.foldseek_max_neighbors),
+            "directed": bool(args.foldseek_directed),
+            "strength": float(args.graph_strength),
+            "uniform_probability": float(args.graph_eps),
+            "rows_read": int(foldseek_stats.rows_read),
+            "rows_kept": int(foldseek_stats.rows_kept),
+        }
+        print(
+            "[Foldseek] Search graph: "
+            f"rows={foldseek_stats.rows_read}, kept={foldseek_stats.rows_kept}, "
+            f"below_threshold={foldseek_stats.rows_below_threshold}, "
+            f"self_hits={foldseek_stats.self_hits_skipped}, "
+            f"nodes={foldseek_stats.node_count}, edges={foldseek_stats.edge_count}"
+        )
+    elif args.foldseek_clusters is not None:
+        graph_full = load_foldseek_cluster_graph(
+            args.foldseek_clusters,
+            weight=args.foldseek_cluster_weight,
+        )
+        graph_source = f"Foldseek clusters {args.foldseek_clusters}"
+        graph_metadata = {
+            "type": "foldseek_clusters",
+            "path": args.foldseek_clusters,
+            "weight": float(args.foldseek_cluster_weight),
+            "strength": float(args.graph_strength),
+            "uniform_probability": float(args.graph_eps),
+            "clusters": int(graph_full.cluster_count),
+            "nodes": int(graph_full.node_count),
+            "implicit_directed_edges": int(graph_full.edge_count),
+        }
+        print(
+            "[Foldseek] Cluster graph: "
+            f"clusters={graph_full.cluster_count}, nodes={graph_full.node_count}, "
+            f"implicit_edges={graph_full.edge_count}, weight={graph_full.weight:.4g}"
+        )
+
+    if graph_full is not None:
+        graph_full = filter_graph_for_names(graph_full, list(name_to_path.keys()))
+        if isinstance(graph_full, FoldseekClusterGraph):
+            matched_nodes = graph_full.node_count
+            matched_edges = graph_full.edge_count
+        else:
+            matched_nodes = len(graph_full)
+            matched_edges = sum(len(neighbors) for neighbors in graph_full.values())
+        graph_metadata["matched_nodes"] = int(matched_nodes)
+        graph_metadata["matched_directed_edges"] = int(matched_edges)
+        print(
+            f"[Graph] Loaded {graph_source}; {matched_nodes} source proteins "
+            f"and {matched_edges} directed edges match the docking database."
+        )
+        print(
+            f"[Graph] Proposal strength={args.graph_strength:.3f} "
+            f"(uniform probability={args.graph_eps:.3f})."
+        )
+        if matched_nodes == 0:
+            raise ValueError(
+                "The proposal graph has no protein identifiers matching the docking database. "
+                "Check Foldseek input filenames and CryoSearch DB names."
+            )
+        if matched_edges == 0:
+            print(
+                "[Graph] Warning: the matched graph contains no usable neighbor edges; "
+                "proposals will fall back to uniform sampling."
+            )
 
     db = ProteinDB(name_to_path, dev)
     
@@ -2664,18 +2885,23 @@ def main(argv: Optional[Sequence[str]] = None):
         allowed_names_stage1 = all_db_names
 
     similarity_seed_anchors_stage1: List[str] = []
-    if args.similarity_seed_top_monomer:
+    seed_top_monomer = bool(
+        args.proposal_seed_top_monomer or args.similarity_seed_top_monomer
+    )
+    seed_first = bool(args.proposal_seed_first or args.similarity_seed_first)
+    if seed_top_monomer:
         if not args.monomer_screen:
             raise ValueError(
-                "--similarity-seed-top-monomer requires --monomer-screen "
+                "--proposal-seed-top-monomer requires --monomer-screen "
                 "so the top monomer can be identified."
             )
         if not allowed_names_stage1:
             raise ValueError("No proteins available for Stage 1; cannot select seed monomer.")
         similarity_seed_anchors_stage1.append(str(allowed_names_stage1[0]))
-    if args.similarity_seed_protein:
+    explicit_seed = args.proposal_seed_protein or args.similarity_seed_protein
+    if explicit_seed:
         similarity_seed_anchors_stage1.insert(
-            0, resolve_db_name(args.similarity_seed_protein, allowed_names_stage1)
+            0, resolve_db_name(explicit_seed, allowed_names_stage1)
         )
     similarity_seed_anchors_stage1 = list(dict.fromkeys(similarity_seed_anchors_stage1))
 
@@ -2707,7 +2933,7 @@ def main(argv: Optional[Sequence[str]] = None):
             f"anchor_source={args.similarity_anchor_source}, "
             f"history_topk={int(args.similarity_history_topk)}, "
             f"order_mode={args.similarity_order_mode}, "
-            f"seed_first={bool(args.similarity_seed_first)}"
+            f"seed_first={seed_first}"
         )
         if similarity_seed_anchors_stage1:
             print(
@@ -2738,7 +2964,7 @@ def main(argv: Optional[Sequence[str]] = None):
         similarity_history_topk=args.similarity_history_topk,
         similarity_seed_anchors=similarity_seed_anchors_stage1,
         similarity_order_mode=args.similarity_order_mode,
-        similarity_seed_first=args.similarity_seed_first,
+        similarity_seed_first=seed_first,
     )
 
 
@@ -2817,7 +3043,7 @@ def main(argv: Optional[Sequence[str]] = None):
                 similarity_history_topk=args.similarity_history_topk,
                 similarity_seed_anchors=similarity_seed_anchors_stage1,
                 similarity_order_mode=args.similarity_order_mode,
-                similarity_seed_first=args.similarity_seed_first,
+                similarity_seed_first=seed_first,
             )
 
             refine_iters = args.refine_iters if args.refine_iters is not None else args.iters
@@ -2859,6 +3085,7 @@ def main(argv: Optional[Sequence[str]] = None):
             "n_components": int(args.n_components),
             "allow_reuse": bool(args.allow_reuse),
             "similarity_mode": str(args.similarity_mode),
+            "proposal_graph": graph_metadata,
             "stage1": {
                 "root_visits": int(out["root_visits"]),
                 "best_corr": float(out["best_reward"]),
